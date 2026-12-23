@@ -7,3 +7,6 @@ assert.match(new TextDecoder().decode(files.html),/&lt;desk&gt;/);
 assert.ok((await PDFDocument.load(files.pdf)).getPageCount()>1);
 assert.equal(files.docx[0],80);
 await assert.rejects(render([row]));
+const international=await render([{kind:'paragraph',content:'Łódź · Αθήνα · Київ · 東京'}]);
+assert((await PDFDocument.load(international.pdf)).getPageCount()===1);
+assert(new TextDecoder().decode(international.html).includes('東京'));
