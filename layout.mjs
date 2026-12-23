@@ -1,9 +1,41 @@
+import fontkit from '@pdf-lib/fontkit';
+async function loadFont(name){
+ const url=new URL('fonts/'+name+'.ttf',import.meta.url);
+ if(url.protocol==='file:'&&typeof window==='undefined'){
+  const moduleName='node:fs/promises';
+  return (await import(moduleName)).readFile(url);
+ }
+ const response=await fetch(url);
+ if(!response.ok)throw Error('Missing local font '+name);
+ return response.arrayBuffer();
+}
 import {Document,Packer,Paragraph,Table,TableRow,TableCell,TextRun,ImageRun} from 'docx';
 import {PDFDocument,StandardFonts,rgb} from 'pdf-lib';
 const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 export async function render(blocks,{color='165950',serif=false,logo}={}){
  if(!blocks.length||!/^([a-f0-9]{6})$/i.test(color))throw Error('Invalid layout');
  const pdf=await PDFDocument.create(), font=await pdf.embedFont(serif?StandardFonts.TimesRoman:StandardFonts.Helvetica);
+ const fonts=[font],chars=[new Set(font.getCharacterSet())];
+ const letters=new Set(blocks.flatMap(b=>[...(b.cells||[]),b.content||'']).join('').replaceAll('\n',''));
+ const index=c=>chars.findIndex(set=>set.has(c.codePointAt(0)));
+ for(const name of ['notosans','notosansjp']){
+  if([...letters].every(c=>index(c)>=0))break;
+  pdf.registerFontkit(fontkit);
+  const extra=await pdf.embedFont(await loadFont(name),{subset:true});
+  fonts.push(extra);chars.push(new Set(extra.getCharacterSet()));
+ }
+ const missing=[...letters].filter(c=>index(c)<0);
+ if(missing.length)throw Error('Missing glyphs: '+missing.slice(0,8).join(''));
+ function runs(text){
+  const parts=[];
+  for(const c of text){
+   const f=fonts[index(c)];
+   if(parts.at(-1)?.font!==f)parts.push({font:f,text:''});
+   parts.at(-1).text+=c;
+  }
+  return parts;
+ }
+ const widthAt=(text,size)=>runs(text).reduce((w,r)=>w+r.font.widthOfTextAtSize(r.text,size),0);
  const ink=rgb(...color.match(/../g).map(s=>parseInt(s,16)/255));
  let page,y,rows,cols;
  const children=[],html=['<!doctype html><html lang="en"><meta charset="utf-8"><title>Document</title><style>body{max-width:48rem;margin:3rem auto;font-family:'+(serif?'serif':'sans-serif')+'}h1,th{color:#'+color+'}table{width:100%;border-collapse:collapse}td,th{padding:.5rem;text-align:left;border-bottom:1px solid #ccc}</style>'];
@@ -19,13 +51,13 @@ export async function render(blocks,{color='165950',serif=false,logo}={}){
  for(const {kind,content,cells,page_break} of blocks){
   const header=kind==='header',title=kind==='heading',table=header||kind==='row';
   if(kind!=='row')end();
-  if(header){rows=[];cols=cells.length;html.push('<table>')}
+  if(header){rows=[];cols=cells.length}
   if(table?(!rows||!cols||cols>8||cols!==cells.length):(!content||(!title&&kind!=='paragraph')))throw Error('Invalid block');
   const data=table?cells:[content],size=title?18:10,width=510/data.length;
   const lines=data.map(s=>{
    let line='',result=[];
    for(const c of s){
-    if(c==='\n'||font.widthOfTextAtSize(line+c,size)>width-9){result.push(line);line=''}
+    if(c==='\n'||widthAt(line+c,size)>width-9){result.push(line);line=''}
     if(c!=='\n')line+=c;
    }
    return [...result,line];
@@ -33,8 +65,16 @@ export async function render(blocks,{color='165950',serif=false,logo}={}){
   const height=Math.max(...lines.map(a=>a.length))*(size+4)+12;
   if(height>734)throw Error('Split long blocks');
   if(page_break||y-height<40)start();
+  if(page_break&&kind==='row')throw Error('Start a new table at a page break');
   if(page_break){children.push(new Paragraph({pageBreakBefore:true}));html.push('<div style="break-before:page"></div>')}
-  lines.forEach((col,i)=>col.forEach((text,j)=>page.drawText(text,{x:42+i*width,y:y-size-j*(size+4),size,font,color:title||header?ink:rgb(.1,.1,.1)})));
+  if(header)html.push('<table>');
+  lines.forEach((col,i)=>col.forEach((text,j)=>{
+   let x=42+i*width;
+   for(const run of runs(text)){
+    page.drawText(run.text,{x,y:y-size-j*(size+4),size,font:run.font,color:title||header?ink:rgb(.1,.1,.1)});
+    x+=run.font.widthOfTextAtSize(run.text,size);
+   }
+  }));
   y-=height;
   const para=text=>new Paragraph({heading:title?'Heading1':undefined,children:[new TextRun({text,font:serif?'Times New Roman':'Arial',bold:header||title,color:header||title?color:'222222',size:size*2})]});
   const tag=title?'h1':header?'th':table?'td':'p';
