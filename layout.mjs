@@ -48,24 +48,35 @@ export async function render(blocks,{color='165950',serif=false,logo}={}){
   html.push('<img alt="Logo" width="100" src="data:image/png;base64,'+btoa(Array.from(logo,b=>String.fromCharCode(b)).join(''))+'">');
  }
  function end(){if(rows){children.push(new Table({rows}));html.push('</table>');rows=null}}
- for(const {kind,content,cells,page_break} of blocks){
+ for(const {kind,content,cells,page_break:wanted} of blocks){
   const header=kind==='header',title=kind==='heading',table=header||kind==='row';
   if(kind!=='row')end();
   if(header){rows=[];cols=cells.length}
   if(table?(!rows||!cols||cols>8||cols!==cells.length):(!content||(!title&&kind!=='paragraph')))throw Error('Invalid block');
   const data=table?cells:[content],size=title?18:10,width=510/data.length;
+  if(data.some(s=>typeof s!=='string'))throw Error('Invalid block');
+  // A line ends at the last blank that fits; a word wider than the column is cut.
   const lines=data.map(s=>{
    let line='',result=[];
    for(const c of s){
-    if(c==='\n'||widthAt(line+c,size)>width-9){result.push(line);line=''}
-    if(c!=='\n')line+=c;
+    if(c==='\n'){result.push(line);line='';continue}
+    if(widthAt(line+c,size)>width-9){
+     const blank=c===' '?line.length:line.lastIndexOf(' ');
+     result.push(blank>0?line.slice(0,blank):line);
+     line=blank>0?line.slice(blank+1):'';
+     if(c===' ')continue;
+     if(widthAt(line+c,size)>width-9){result.push(line);line=''}
+    }
+    line+=c;
    }
    return [...result,line];
   });
   const height=Math.max(...lines.map(a=>a.length))*(size+4)+12;
   if(height>734)throw Error('Split long blocks');
+  if(wanted&&kind==='row')throw Error('Start a new table at a page break');
+  // Nothing is on the first page yet: a break here would leave it empty.
+  const page_break=wanted&&(children.length>0||html.length>1);
   if(page_break||y-height<40)start();
-  if(page_break&&kind==='row')throw Error('Start a new table at a page break');
   if(page_break){children.push(new Paragraph({pageBreakBefore:true}));html.push('<div style="break-before:page"></div>')}
   if(header)html.push('<table>');
   lines.forEach((col,i)=>col.forEach((text,j)=>{
