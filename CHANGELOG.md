@@ -2,7 +2,13 @@
 
 ## 0.3.0
 
-JavaScript only: the ABAP block check `zabapdoc_cl_adoc_layout` moves unchanged to abap-business-documents 0.7. The renderer and its fonts are unchanged.
+JavaScript only: the ABAP block check `zabapdoc_cl_adoc_layout` moves unchanged to abap-business-documents 0.7. The fonts are unchanged.
+
+Fixes in the renderer:
+
+- A line of the PDF ends between two words. It used to end at whatever character no longer fitted, inside a word. A word wider than its column is still cut. Line and page breaks of existing documents can move.
+- `page_break` on the first block no longer leaves an empty first page in the PDF and in Word.
+- A cell or a content that is no string is refused with `Invalid block` instead of a `TypeError`.
 
 ## 0.2.0
 
