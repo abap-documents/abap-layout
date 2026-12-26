@@ -13,9 +13,11 @@ import {Document,Packer,Paragraph,Table,TableRow,TableCell,TextRun,ImageRun} fro
 import {PDFDocument,StandardFonts,rgb} from 'pdf-lib';
 const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 export async function render(blocks,{color='165950',serif=false,logo}={}){
- if(!blocks.length||!/^([a-f0-9]{6})$/i.test(color))throw Error('Invalid layout');
+ if(!Array.isArray(blocks)||!blocks.length||typeof color!=='string'||!/^[a-f0-9]{6}$/i.test(color))throw Error('Invalid layout');
  // Line breaks of Windows become \n and a tab a blank: no font has a glyph for them.
  const clean=s=>typeof s==='string'?s.replace(/\r\n?/g,'\n').replaceAll('\t',' '):s;
+ // A block that is no object, and a table row without a list of cells, are refused like any other wrong block.
+ if(blocks.some(b=>!b||typeof b!=='object'||(['header','row'].includes(b.kind)&&!Array.isArray(b.cells))))throw Error('Invalid block');
  blocks=blocks.map(b=>({...b,content:clean(b.content),cells:Array.isArray(b.cells)?b.cells.map(clean):b.cells}));
  const pdf=await PDFDocument.create(), font=await pdf.embedFont(serif?StandardFonts.TimesRoman:StandardFonts.Helvetica);
  const fonts=[font],chars=[new Set(font.getCharacterSet())];
@@ -48,7 +50,7 @@ export async function render(blocks,{color='165950',serif=false,logo}={}){
   const png=await pdf.embedPng(logo),size=png.scaleToFit(100,48);
   page.drawImage(png,{x:40,y:y-size.height,...size});y-=60;
   children.push(new Paragraph({children:[new ImageRun({type:'png',data:logo,transformation:size})]}));
-  html.push('<img alt="Logo" width="100" src="data:image/png;base64,'+btoa(Array.from(logo,b=>String.fromCharCode(b)).join(''))+'">');
+  html.push('<img alt="Logo" width="'+Math.round(size.width)+'" height="'+Math.round(size.height)+'" src="data:image/png;base64,'+btoa(Array.from(logo,b=>String.fromCharCode(b)).join(''))+'">');
  }
  function end(){if(rows){children.push(new Table({rows}));html.push('</table>');rows=null}}
  for(const {kind,content,cells,page_break:wanted} of blocks){

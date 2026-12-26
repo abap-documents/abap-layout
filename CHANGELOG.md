@@ -1,5 +1,10 @@
 # Changes
 
+## Unreleased
+
+- Blocks that are no list, a block that is no object, a header or row without a list of cells and a color that is no string are refused with `Invalid layout` or `Invalid block` instead of a `TypeError`.
+- The logo of the HTML fits 100 × 48 as it does in the PDF and in Word. It was always 100 wide, so a square one came out 100 high.
+
 ## 0.3.0
 
 JavaScript only: the ABAP block check `zabapdoc_cl_adoc_layout` moves unchanged to abap-business-documents 0.7. The fonts are unchanged.
