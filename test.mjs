@@ -42,3 +42,9 @@ assert.equal(new TextDecoder().decode(first.html).split('break-before:page').len
 // A cell that is no text is refused as an invalid block.
 await assert.rejects(render([{kind:'header',cells:['Item','Net']},{kind:'row',cells:['Desk',19.99]}]),/Invalid block/);
 await assert.rejects(render([{kind:'paragraph',content:42}]),/Invalid block/);
+
+// A line break of Windows and a tab are white space: the text is drawn, not refused.
+assert.deepEqual(await drawn((await render([{kind:'paragraph',content:'one\r\ntwo\tthree'}])).pdf),['one','two three']);
+// A line break of a text is one in the HTML too, in a paragraph and in a cell.
+const broken=new TextDecoder().decode((await render([{kind:'paragraph',content:'one\r\ntwo'},{kind:'header',cells:['a\nb']},{kind:'row',cells:['c\nd']}])).html);
+assert.ok(broken.includes('<p>one<br>two</p>')&&broken.includes('<th>a<br>b</th>')&&broken.includes('<td>c<br>d</td>'));

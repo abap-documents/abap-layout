@@ -14,6 +14,9 @@ import {PDFDocument,StandardFonts,rgb} from 'pdf-lib';
 const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 export async function render(blocks,{color='165950',serif=false,logo}={}){
  if(!blocks.length||!/^([a-f0-9]{6})$/i.test(color))throw Error('Invalid layout');
+ // Line breaks of Windows become \n and a tab a blank: no font has a glyph for them.
+ const clean=s=>typeof s==='string'?s.replace(/\r\n?/g,'\n').replaceAll('\t',' '):s;
+ blocks=blocks.map(b=>({...b,content:clean(b.content),cells:Array.isArray(b.cells)?b.cells.map(clean):b.cells}));
  const pdf=await PDFDocument.create(), font=await pdf.embedFont(serif?StandardFonts.TimesRoman:StandardFonts.Helvetica);
  const fonts=[font],chars=[new Set(font.getCharacterSet())];
  const letters=new Set(blocks.flatMap(b=>[...(b.cells||[]),b.content||'']).join('').replaceAll('\n',''));
@@ -89,7 +92,7 @@ export async function render(blocks,{color='165950',serif=false,logo}={}){
   y-=height;
   const para=text=>new Paragraph({heading:title?'Heading1':undefined,children:[new TextRun({text,font:serif?'Times New Roman':'Arial',bold:header||title,color:header||title?color:'222222',size:size*2})]});
   const tag=title?'h1':header?'th':table?'td':'p';
-  html.push((table?'<tr>':'')+data.map(s=>'<'+tag+'>'+escape(s)+'</'+tag+'>').join('')+(table?'</tr>':''));
+  html.push((table?'<tr>':'')+data.map(s=>'<'+tag+'>'+escape(s).replaceAll('\n','<br>')+'</'+tag+'>').join('')+(table?'</tr>':''));
   if(table){
    page.drawLine({start:{x:40,y:y+5},end:{x:552,y:y+5},thickness:.5,color:ink});
    rows.push(new TableRow({tableHeader:header,children:data.map(s=>new TableCell({children:[para(s)]}))}));
