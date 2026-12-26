@@ -87,3 +87,31 @@ assert.deepEqual(await drawn(high.pdf,2),['Item','b']);
 // The next table does not take the header of the one before.
 const two=await render([{kind:'header',cells:['Old']},{kind:'row',cells:['x']},{kind:'paragraph',content:'Text'},{kind:'header',cells:['New']},...Array(40).fill({kind:'row',cells:['y']})]);
 assert.equal((await drawn(two.pdf,1))[0],'New');
+
+// The parts of the Word file, unpacked: its body as text.
+import {inflateRawSync} from 'node:zlib';
+function word(bytes){
+ const b=Buffer.from(bytes);
+ for(let at=b.lastIndexOf('PK\x05\x06'),i=b.readUInt32LE(at+16);b.readUInt32LE(i)===0x02014b50;i+=46+b.readUInt16LE(i+28)+b.readUInt16LE(i+30)+b.readUInt16LE(i+32)){
+  if(b.toString('utf8',i+46,i+46+b.readUInt16LE(i+28))!=='word/document.xml')continue;
+  const local=b.readUInt32LE(i+42),from=local+30+b.readUInt16LE(local+26)+b.readUInt16LE(local+28),data=b.subarray(from,from+b.readUInt32LE(i+20));
+  return (b.readUInt16LE(i+10)?inflateRawSync(data):data).toString();
+ }
+}
+// Word joins two tables with nothing between them into one: a paragraph keeps them apart.
+const twoTables=word((await render([{kind:'header',cells:['Old']},{kind:'row',cells:['x']},{kind:'header',cells:['New','Net']},{kind:'row',cells:['y','1']}])).docx);
+assert.equal(twoTables.split('<w:tbl>').length-1,2);
+assert.ok(!twoTables.includes('</w:tbl><w:tbl>'));
+// A control character has no glyph, and Word does not open a file that holds one.
+await assert.rejects(render([{kind:'paragraph',content:'a\0b'}]),/Missing glyphs: U\+0000/);
+// A heading does not stay alone at the foot of a page: it moves to the page of what it is above.
+for(const next of [[{kind:'paragraph',content:'Body'}],[{kind:'header',cells:['Body']},{kind:'row',cells:['x']}]]){
+ const lone=await render([...Array(27).fill({kind:'paragraph',content:'Text'}),{kind:'heading',content:'Terms'},...next]);
+ assert.deepEqual((await drawn(lone.pdf,1)).slice(0,2),['Terms','Body']);
+ assert.ok(!(await drawn(lone.pdf)).includes('Terms'));
+}
+// A heading above a block that fills a page has no room there either: it stays where it is.
+const above=await render([{kind:'paragraph',content:'Text'},{kind:'heading',content:'Terms'},{kind:'paragraph',content:'a\n'.repeat(50)+'a'}]);
+assert.deepEqual(await drawn(above.pdf),['Text','Terms']);
+// Word keeps a heading with what follows as well.
+assert.equal(word((await render([...text,{kind:'paragraph',content:'Body'}])).docx).split('<w:keepNext/>').length-1,1);

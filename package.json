@@ -1,6 +1,6 @@
 {
   "name": "abap-layout",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Render heading, paragraph and table blocks as PDF, Word and HTML",
   "repository": {
     "type": "git",
