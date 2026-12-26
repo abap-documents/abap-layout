@@ -38,7 +38,7 @@ Keep `fonts/` next to the module. The PDF uses the standard fonts and embeds Not
 
 - A character without a glyph in these fonts is refused with `Missing glyphs`. Complex script shaping and bidirectional layout require additional review.
 - Lines of the PDF end between words; a word wider than its column is cut.
-- A block higher than a page is refused with `Split long blocks`: split it before rendering. The PDF does not repeat the header of a table on the next page.
+- A block higher than a page is refused with `Split long blocks`: split it before rendering. A table that runs over a page repeats its header there; a row that fills a page on its own is drawn without it.
 - Pagination and font metrics differ by reader.
 
 ## Test

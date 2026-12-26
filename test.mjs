@@ -64,3 +64,26 @@ const logo=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4
 const branded=await render(text,{logo});
 assert.match(new TextDecoder().decode(branded.html),/<img alt="Logo" width="48" height="48" src="data:image\/png;base64,iVBOR/);
 assert.equal((await PDFDocument.load(branded.pdf)).getPageCount(),1);
+
+// A table that runs over a page repeats its header on the next page, once, and no row is lost.
+const long=await render([{kind:'header',cells:['Item','Net']},...Array.from({length:65},(_,i)=>({kind:'row',cells:['Desk '+(i+1),'19.99']}))]);
+const pages=(await PDFDocument.load(long.pdf)).getPageCount(),texts=[];
+assert.ok(pages>1);
+for(let i=0;i<pages;i++){
+ const page=await drawn(long.pdf,i);
+ assert.deepEqual(page.slice(0,2),['Item','Net']);
+ assert.equal(page.filter(t=>t==='Item').length,1);
+ texts.push(...page.filter(t=>t.startsWith('Desk')));
+}
+assert.deepEqual(texts,Array.from({length:65},(_,i)=>'Desk '+(i+1)));
+// A header does not stay alone at the foot of a page: it moves to the page of its first row.
+const foot=await render([...Array(27).fill({kind:'paragraph',content:'Text'}),{kind:'header',cells:['Item']},{kind:'row',cells:['Desk']}]);
+assert.deepEqual((await drawn(foot.pdf,1)).slice(0,2),['Item','Desk']);
+assert.ok(!(await drawn(foot.pdf)).includes('Item'));
+// A row that fills a page leaves no room for the header: it is drawn without one.
+const high=await render([{kind:'header',cells:['Item']},{kind:'row',cells:['a\n'.repeat(50)+'a']},{kind:'row',cells:['b']}]);
+assert.deepEqual((await drawn(high.pdf,1)).slice(0,1),['a']);
+assert.deepEqual(await drawn(high.pdf,2),['Item','b']);
+// The next table does not take the header of the one before.
+const two=await render([{kind:'header',cells:['Old']},{kind:'row',cells:['x']},{kind:'paragraph',content:'Text'},{kind:'header',cells:['New']},...Array(40).fill({kind:'row',cells:['y']})]);
+assert.equal((await drawn(two.pdf,1))[0],'New');
