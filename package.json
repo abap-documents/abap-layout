@@ -1,8 +1,21 @@
 {
   "name": "abap-layout",
   "version": "0.1.0",
+  "description": "Render heading, paragraph and table blocks as PDF, Word and HTML",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/abap-documents/abap-layout.git"
+  },
+  "bugs": {
+    "url": "https://github.com/abap-documents/abap-layout/issues"
+  },
+  "homepage": "https://github.com/abap-documents/abap-layout",
   "license": "MIT",
   "private": true,
+  "main": "./layout.mjs",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "test": "node test.mjs"
   },
