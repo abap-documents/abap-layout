@@ -41,8 +41,26 @@ export async function render(blocks,{color='165950',serif=false,logo}={}){
   return parts;
  }
  const widthAt=(text,size)=>runs(text).reduce((w,r)=>w+r.font.widthOfTextAtSize(r.text,size),0);
+ // A line ends at the last blank that fits; a word wider than the column is cut.
+ const wrap=(data,size)=>data.map(s=>{
+  const width=510/data.length;
+  let line='',result=[];
+  for(const c of s){
+   if(c==='\n'){result.push(line);line='';continue}
+   if(widthAt(line+c,size)>width-9){
+    const blank=c===' '?line.length:line.lastIndexOf(' ');
+    result.push(blank>0?line.slice(0,blank):line);
+    line=blank>0?line.slice(blank+1):'';
+    if(c===' ')continue;
+    if(widthAt(line+c,size)>width-9){result.push(line);line=''}
+   }
+   line+=c;
+  }
+  return [...result,line];
+ });
+ const heightOf=(lines,size)=>Math.max(...lines.map(a=>a.length))*(size+4)+12;
  const ink=rgb(...color.match(/../g).map(s=>parseInt(s,16)/255));
- let page,y,rows,cols;
+ let page,y,rows,cols,head;
  const children=[],html=['<!doctype html><html lang="en"><meta charset="utf-8"><title>Document</title><style>body{max-width:48rem;margin:3rem auto;font-family:'+(serif?'serif':'sans-serif')+'}h1,th{color:#'+color+'}table{width:100%;border-collapse:collapse}td,th{padding:.5rem;text-align:left;border-bottom:1px solid #ccc}</style>'];
  function start(){page=pdf.addPage([595,842]);y=790}
  start();
@@ -53,50 +71,49 @@ export async function render(blocks,{color='165950',serif=false,logo}={}){
   html.push('<img alt="Logo" width="'+Math.round(size.width)+'" height="'+Math.round(size.height)+'" src="data:image/png;base64,'+btoa(Array.from(logo,b=>String.fromCharCode(b)).join(''))+'">');
  }
  function end(){if(rows){children.push(new Table({rows}));html.push('</table>');rows=null}}
- for(const {kind,content,cells,page_break:wanted} of blocks){
+ // Draw the lines of a block and, in a table, the rule below it.
+ function draw(lines,size,tint,table){
+  lines.forEach((col,i)=>col.forEach((text,j)=>{
+   let x=42+i*510/lines.length;
+   for(const run of runs(text)){
+    page.drawText(run.text,{x,y:y-size-j*(size+4),size,font:run.font,color:tint});
+    x+=run.font.widthOfTextAtSize(run.text,size);
+   }
+  }));
+  y-=heightOf(lines,size);
+  if(table)page.drawLine({start:{x:40,y:y+5},end:{x:552,y:y+5},thickness:.5,color:ink});
+ }
+ for(const [number,{kind,content,cells,page_break:wanted}] of blocks.entries()){
   const header=kind==='header',title=kind==='heading',table=header||kind==='row';
   if(kind!=='row')end();
   if(header){rows=[];cols=cells.length}
   if(table?(!rows||!cols||cols>8||cols!==cells.length):(!content||(!title&&kind!=='paragraph')))throw Error('Invalid block');
-  const data=table?cells:[content],size=title?18:10,width=510/data.length;
+  const data=table?cells:[content],size=title?18:10;
   if(data.some(s=>typeof s!=='string'))throw Error('Invalid block');
-  // A line ends at the last blank that fits; a word wider than the column is cut.
-  const lines=data.map(s=>{
-   let line='',result=[];
-   for(const c of s){
-    if(c==='\n'){result.push(line);line='';continue}
-    if(widthAt(line+c,size)>width-9){
-     const blank=c===' '?line.length:line.lastIndexOf(' ');
-     result.push(blank>0?line.slice(0,blank):line);
-     line=blank>0?line.slice(blank+1):'';
-     if(c===' ')continue;
-     if(widthAt(line+c,size)>width-9){result.push(line);line=''}
-    }
-    line+=c;
-   }
-   return [...result,line];
-  });
-  const height=Math.max(...lines.map(a=>a.length))*(size+4)+12;
+  const lines=wrap(data,size);
+  const height=heightOf(lines,size);
   if(height>734)throw Error('Split long blocks');
   if(wanted&&kind==='row')throw Error('Start a new table at a page break');
   // Nothing is on the first page yet: a break here would leave it empty.
   const page_break=wanted&&(children.length>0||html.length>1);
-  if(page_break||y-height<40)start();
+  // A header needs room for its first row as well, and a table that runs over a page repeats its header.
+  // A row that fills a page on its own is drawn without one.
+  let room=height;
+  const next=header&&blocks[number+1];
+  if(next&&next.kind==='row'&&next.cells.length===cols&&next.cells.every(s=>typeof s==='string'))room+=heightOf(wrap(next.cells,10),10);
+  if(room>750)room=height;
+  if(page_break||y-room<40){
+   start();
+   if(kind==='row'&&heightOf(head,10)+height<=750)draw(head,10,ink,true);
+  }
+  if(header)head=lines;
   if(page_break){children.push(new Paragraph({pageBreakBefore:true}));html.push('<div style="break-before:page"></div>')}
   if(header)html.push('<table>');
-  lines.forEach((col,i)=>col.forEach((text,j)=>{
-   let x=42+i*width;
-   for(const run of runs(text)){
-    page.drawText(run.text,{x,y:y-size-j*(size+4),size,font:run.font,color:title||header?ink:rgb(.1,.1,.1)});
-    x+=run.font.widthOfTextAtSize(run.text,size);
-   }
-  }));
-  y-=height;
+  draw(lines,size,title||header?ink:rgb(.1,.1,.1),table);
   const para=text=>new Paragraph({heading:title?'Heading1':undefined,children:[new TextRun({text,font:serif?'Times New Roman':'Arial',bold:header||title,color:header||title?color:'222222',size:size*2})]});
   const tag=title?'h1':header?'th':table?'td':'p';
   html.push((table?'<tr>':'')+data.map(s=>'<'+tag+'>'+escape(s).replaceAll('\n','<br>')+'</'+tag+'>').join('')+(table?'</tr>':''));
   if(table){
-   page.drawLine({start:{x:40,y:y+5},end:{x:552,y:y+5},thickness:.5,color:ink});
    rows.push(new TableRow({tableHeader:header,children:data.map(s=>new TableCell({children:[para(s)]}))}));
   }else children.push(para(content));
  }
