@@ -29,8 +29,10 @@ export async function render(blocks,{color='165950',serif=false,logo}={}){
   const extra=await pdf.embedFont(await loadFont(name),{subset:true});
   fonts.push(extra);chars.push(new Set(extra.getCharacterSet()));
  }
- const missing=[...letters].filter(c=>index(c)<0);
- if(missing.length)throw Error('Missing glyphs: '+missing.slice(0,8).join(''));
+ // A control character is refused even where a font has a glyph for it: Word does not open a file that holds one.
+ const control=c=>c<' ';
+ const missing=[...letters].filter(c=>control(c)||index(c)<0);
+ if(missing.length)throw Error('Missing glyphs: '+missing.slice(0,8).map(c=>control(c)?'U+'+c.charCodeAt(0).toString(16).toUpperCase().padStart(4,'0'):c).join(''));
  function runs(text){
   const parts=[];
   for(const c of text){
@@ -86,7 +88,11 @@ export async function render(blocks,{color='165950',serif=false,logo}={}){
  for(const [number,{kind,content,cells,page_break:wanted}] of blocks.entries()){
   const header=kind==='header',title=kind==='heading',table=header||kind==='row';
   if(kind!=='row')end();
-  if(header){rows=[];cols=cells.length}
+  if(header){
+   // Word joins two tables with nothing between them into one.
+   if(!wanted&&['header','row'].includes(blocks[number-1]?.kind))children.push(new Paragraph({}));
+   rows=[];cols=cells.length;
+  }
   if(table?(!rows||!cols||cols>8||cols!==cells.length):(!content||(!title&&kind!=='paragraph')))throw Error('Invalid block');
   const data=table?cells:[content],size=title?18:10;
   if(data.some(s=>typeof s!=='string'))throw Error('Invalid block');
@@ -96,12 +102,17 @@ export async function render(blocks,{color='165950',serif=false,logo}={}){
   if(wanted&&kind==='row')throw Error('Start a new table at a page break');
   // Nothing is on the first page yet: a break here would leave it empty.
   const page_break=wanted&&(children.length>0||html.length>1);
-  // A header needs room for its first row as well, and a table that runs over a page repeats its header.
+  // A header needs room for its first row as well, a heading for what it stands above,
+  // and a table that runs over a page repeats its header.
   // A row that fills a page on its own is drawn without one.
   let room=height;
-  const next=header&&blocks[number+1];
-  if(next&&next.kind==='row'&&next.cells.length===cols&&next.cells.every(s=>typeof s==='string'))room+=heightOf(wrap(next.cells,10),10);
-  if(room>750)room=height;
+  for(let i=number;['heading','header'].includes(blocks[i].kind)&&blocks[i+1]&&!blocks[i+1].page_break;i++){
+   const next=blocks[i+1],texts=next.cells||[next.content];
+   if((blocks[i].kind==='header'&&next.kind!=='row')||!texts.length||!texts.every(s=>typeof s==='string'))break;
+   const more=heightOf(wrap(texts,next.kind==='heading'?18:10),next.kind==='heading'?18:10);
+   if(room+more>750)break;
+   room+=more;
+  }
   if(page_break||y-room<40){
    start();
    if(kind==='row'&&heightOf(head,10)+height<=750)draw(head,10,ink,true);
@@ -110,7 +121,7 @@ export async function render(blocks,{color='165950',serif=false,logo}={}){
   if(page_break){children.push(new Paragraph({pageBreakBefore:true}));html.push('<div style="break-before:page"></div>')}
   if(header)html.push('<table>');
   draw(lines,size,title||header?ink:rgb(.1,.1,.1),table);
-  const para=text=>new Paragraph({heading:title?'Heading1':undefined,children:[new TextRun({text,font:serif?'Times New Roman':'Arial',bold:header||title,color:header||title?color:'222222',size:size*2})]});
+  const para=text=>new Paragraph({heading:title?'Heading1':undefined,keepNext:title||undefined,children:[new TextRun({text,font:serif?'Times New Roman':'Arial',bold:header||title,color:header||title?color:'222222',size:size*2})]});
   const tag=title?'h1':header?'th':table?'td':'p';
   html.push((table?'<tr>':'')+data.map(s=>'<'+tag+'>'+escape(s).replaceAll('\n','<br>')+'</'+tag+'>').join('')+(table?'</tr>':''));
   if(table){

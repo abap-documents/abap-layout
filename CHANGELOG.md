@@ -1,5 +1,11 @@
 # Changes
 
+## 0.3.1
+
+- A heading no longer stands alone at the foot of a page: in the PDF and in Word it moves to the page of the block below it. Page breaks can move.
+- Two tables in a row stay two tables in Word. There was nothing between them, and Word joins such tables into one.
+- A text with the character `U+0000` is refused with `Missing glyphs`. It made a Word file that Word does not open. The message names a control character by its code; it used to show nothing.
+
 ## 0.3.0
 
 - Blocks that are no list, a block that is no object, a header or row without a list of cells and a color that is no string are refused with `Invalid layout` or `Invalid block` instead of a `TypeError`.
