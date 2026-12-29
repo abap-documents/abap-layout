@@ -32,7 +32,7 @@ All values are strings; format numbers and dates before. `page_break: true` on a
 | `serif` | `true` for Times instead of Helvetica and Arial |
 | `logo` | Bytes of a PNG as `Uint8Array`, scaled to fit 100 × 48 |
 
-Keep `fonts/` next to the module. The PDF uses the standard fonts and embeds Noto Sans or Noto Sans JP for characters they do not have. The regular static instances were generated from Google Fonts with fontTools (weight 400). Both OFL notices are included.
+Keep `fonts/` next to the module. The PDF uses the standard fonts and embeds Noto Sans or Noto Sans JP for characters they do not have. The regular static instances were generated from Google Fonts with fontTools (weight 400), so headings and header cells are bold only in characters of the standard fonts. Both OFL notices are included.
 
 ## Limits
 

@@ -12,7 +12,7 @@ assert((await PDFDocument.load(international.pdf)).getPageCount()===1);
 assert(new TextDecoder().decode(international.html).includes('東京'));
 
 // The lines of a PDF page as they are drawn: every text run of the content stream, in order.
-import {decodePDFRawStream,PDFArray} from 'pdf-lib';
+import {decodePDFRawStream,PDFArray,PDFName} from 'pdf-lib';
 async function drawn(bytes,number=0){
  const page=(await PDFDocument.load(bytes)).getPage(number);
  const contents=page.node.Contents();
@@ -115,3 +115,18 @@ const above=await render([{kind:'paragraph',content:'Text'},{kind:'heading',cont
 assert.deepEqual(await drawn(above.pdf),['Text','Terms']);
 // Word keeps a heading with what follows as well.
 assert.equal(word((await render([...text,{kind:'paragraph',content:'Body'}])).docx).split('<w:keepNext/>').length-1,1);
+
+// The HTML prints like the PDF: a table repeats its header on every page, a row stays on one page,
+// and a word wider than its column is cut instead of pushing the next columns off the paper.
+const print=new TextDecoder().decode((await render([{kind:'header',cells:['Item','Net']},{kind:'row',cells:[serial,'1.00']},{kind:'paragraph',content:'Text'}])).html);
+assert.ok(print.includes('<table><thead><tr><th>Item</th><th>Net</th></tr></thead><tbody><tr><td>'+serial+'</td><td>1.00</td></tr></tbody></table><p>'));
+for(const rule of ['overflow-wrap:anywhere','table-layout:fixed','tr{break-inside:avoid}'])assert.ok(print.includes(rule),rule);
+// Headings and header cells are bold in the PDF too, and lines are measured in that font.
+const fontsOf=async bytes=>{const page=(await PDFDocument.load(bytes)).getPage(0);return [...page.node.Resources().lookup(PDFName.of('Font')).keys()].map(k=>String(page.node.Resources().lookup(PDFName.of('Font')).lookup(k).get(PDFName.of('BaseFont'))))};
+assert.deepEqual((await fontsOf((await render([{kind:'heading',content:'Invoice'},{kind:'paragraph',content:'Text'}])).pdf)).sort(),['/Helvetica','/Helvetica-Bold']);
+assert.deepEqual((await fontsOf((await render([{kind:'header',cells:['Item']},{kind:'row',cells:['Desk']}],{serif:true})).pdf)).sort(),['/Times-Bold','/Times-Roman']);
+// A heading that starts a page does so itself in Word, without an empty paragraph above it. A row is not split.
+const paged=word((await render([...text,{kind:'heading',content:'Terms',page_break:true},{kind:'header',cells:['Item'],page_break:true},{kind:'row',cells:['Desk']}])).docx);
+assert.equal(paged.split('<w:pageBreakBefore/>').length-1,2);
+assert.match(paged,/<w:pageBreakBefore\/>(?:(?!<\/w:p>).)*Terms/);
+assert.equal(paged.split('<w:cantSplit/>').length-1,2);
