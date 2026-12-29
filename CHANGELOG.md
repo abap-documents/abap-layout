@@ -2,6 +2,9 @@
 
 ## 0.3.1
 
+- The HTML prints like the PDF. A word wider than its column is cut instead of pushing the columns behind it off the page, the columns have the same width, a table repeats its header on every page and a row stays on one page. On a phone the page has its own width and a margin.
+- Headings and header cells are bold in the PDF, as in Word and in the HTML. Bold text is wider, so lines and page breaks can move. Characters of the fallback fonts stay regular.
+- A heading or paragraph with `page_break` starts the page itself in Word. There was an empty paragraph above it. A row of a Word table is no longer split between two pages.
 - A heading no longer stands alone at the foot of a page: in the PDF and in Word it moves to the page of the block below it. Page breaks can move.
 - Two tables in a row stay two tables in Word. There was nothing between them, and Word joins such tables into one.
 - A text with the character `U+0000` is refused with `Missing glyphs`. It made a Word file that Word does not open. The message names a control character by its code; it used to show nothing.
